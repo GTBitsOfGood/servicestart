@@ -1,8 +1,8 @@
 # ServiceStart Architecture
 
-_As of June 2026_
+_Updated December 2026_
 
-This guide is intended to ease the handoff to the Fall 2026 ServiceStart EM. ServiceStart is a bit of a weird project, so I (Renato, the Spring 2026 EM) wanted to explain the key decisions I made and what they mean for you. If you have questions, hit me up on Slack under Renato Dell'Osso.
+Renato Dell'Osso, the Spring 2026 EM, wrote the original guide to explain the decisions behind ServiceStart. See the [EM handoff](EM_HANDOFF.md) for what shipped in Fall 2026 and where the next team can pick up.
 
 ## Background: Voluntrack
 
@@ -19,6 +19,14 @@ If we took the pure component library route, we would have to build components t
 The above explanation may be a tad hyperbolic, so I'll provide some justification for why we took our "multi-tenant app" approach and not merely why we didn't take the "component library" route. By building a monolithic, multi-tenant platform (multiple projects but one codebase), we avoid having to make the choice between building a "reusable library feature" and a "one project only feature." If you build something in ServiceStart, any other project can use it. Reusability being the default means it doesn't take extra work for a feature to be reusable. Furthermore, because ServiceStart is a single platform, it does dictate the architecture of all its projects. However, this standardization means we don't need an abstraction layer to move between ServiceStart and a project, since ServiceStart and its projects are one and the same.
 
 Hopefully that explanation sufficiently covers why ServiceStart is designed the way it is. We want to quickly build projects from a set of reusable features, and reusability by default means ServiceStart grows as long with its projects.
+
+## My Thoughts on ServiceStart (David Gu)
+
+I just wanted to put my human understanding of ServiceStart here to hopefully ease up any confusion for an EM who is new to the project. You can think of ServiceStart as a platform similar to that of Wix or Google Sites, where we utilize components created within the platform to build custom websites for each nonprofit. Of course, we don't have enough time and resources to build out every possible feature, so we focus on building the essentials for specific types of non profits. The 2 main types as of December 2026 are volunteer management and applicant tracking/applications. Neither of which are fully completed yet for specific nonprofits, but are in progress.
+
+Now, one of the most important things about working on ServiceStart (adding or changing features) is you must NEVER design a feature such that it only fits that specific nonprofit. For example, in our work for Visionaries (Applicant tracking site), we needed to create application member types, and we started with something like 'applicant' and 'attendee'. This makes sense for Visionaries, as they only needed these member types, but another nonprofit in the future might need another type in their application process. Like, senior attendee for example. Thus, the correct way to go about it is to create some sort of member type table and for Visionaries, store that their member types include 'applicant' and 'attendee'.
+
+The last part of this project that I want to talk about is how custom websites are built for each non profit. It is rather simple. We just have a postgres that gives each organization an id, and then all customizations which are stored in their own tables link themselves to the organization through the id. Then, when the website boots, it fetches the database to see what customizations were stored for the organization for that page and then display the web page based on those customizations.
 
 ## How is Multitenancy Implemented?
 
@@ -220,8 +228,21 @@ A walkthrough, using a made-up volunteer hours feature. Real examples to copy: `
 
 Then add tests: a service and route test with the org A / org B case, and an e2e test for the user flow.
 
-## Future Work
+## How forms are stored
 
-There's still lots to be done on core ServiceStart (as opposed to individual deployments). Currently, the color is only customizable on the login/signup pages and file storage still needs the finishing touches put on. See the GitHub Issues for more.
+Forms live in [`features/forms/schema.ts`](../features/forms/schema.ts). An admin builds a form in **Settings → Forms** and publishes it at `/forms/<formId>`. The page resolves the organization and then looks up the form by its readable key. Two organizations can use the same URL key. Inside the database, related rows use the form's UUID.
 
-When building individual projects with ServiceStart, focus on "how can we extend ServiceStart to handle our project out-of-the-box?" rather than "how can we build our project starting with ServiceStart." Basically, we want a robust and expansive ServiceStart, not a bunch of siloed projects all originating from the same codebase.
+| Table                  | What it stores                                                                                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `forms`                | One row per form, with `id` as its UUID and `form_id` as the URL key unique within the organization. Settings are JSONB and cover login, response limits, open/close times, due dates, and member type assignments. |
+| `form_components`      | One row per top-level question or section header, ordered by `position`. The type determines the shape of its JSONB `config`, such as the choices for a dropdown.                                                   |
+| `form_submissions`     | One row per submitted response, including its organization, form, submitter (nullable), timestamps, and review status.                                                                                              |
+| `form_answers`         | One row per answered question in a response. The JSONB `value` depends on the question type. Composite foreign keys keep the question and response on the same form.                                                |
+| `form_response_drafts` | One draft per form and signed-in user on forms that require login. The JSONB `answers` stores partial answers keyed by question UUID. A successful response clears the draft in the same transaction.               |
+| `form_uploads`         | Image upload metadata for a form and organization. An image answer stores an `uploadId`, and `FileService` stores the file itself. These uploads are separate from the media library.                               |
+
+A question group is one `form_components` row. Its config holds the sub-questions and their stable UUIDs, along with the repeat settings. The group's answer is one JSONB array in `form_answers.value`, with an object per entry keyed by sub-question UUID. For example, a repeating emergency contacts group stores all contacts as the answer to one question. [#339](https://github.com/GTBitsOfGood/servicestart/issues/339)
+
+The [form schemas](../features/forms/lib/schema.ts) define the config and answer shapes for each question type. [`buildSubmissionSchema`](../features/forms/lib/submission.ts) validates the answers against the stored questions when a response is submitted. Drafts can store incomplete answers. Admins review submitted responses in Settings, and accepting a response can move a member to the form's configured member type.
+
+Questions are editable while a form is a draft and locked after publication, including while the form is closed. Response details and CSV exports read the stored question definitions and their linked answers. Deleting a question cascades to its answers, so editing a closed form will require a decision about how to preserve and display past responses. [#347](https://github.com/GTBitsOfGood/servicestart/issues/347)

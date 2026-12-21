@@ -28,7 +28,7 @@ Both tenants have `owner@example.com`, `admin@example.com`, `member1@example.com
 - Member 2: unregistered; can register for the event and the open Cleanup crew shift. Shift management is currently available through the API, with fixed IDs `event_volunteerstart_1`, `shift_volunteerstart_1`, and `shift_volunteerstart_2`.
 - Three request accounts: pending, approved with membership, and denied with a reason. New signup requires approval.
 - Five events: upcoming cleanup, meal packing, and members-only orientation; a past garden day; and a future draft supply drive. Event dates refresh relative to seeding.
-- Three forms: published `/forms/volunteer-interest` with one response; draft `/forms/volunteer-feedback`; closed `/forms/orientation-rsvp`. Use **Settings → Forms** for preview, publication, close/reopen, CSV export, and a throwaway form for the Sprint 4 builder.
+- Three forms: published `/forms/volunteer-interest` with one response, draft `/forms/volunteer-feedback`, and closed `/forms/orientation-rsvp`. Use **Settings → Forms** to try the question builder, preview and publish a draft, close or reopen a form, and export responses.
 - A few read/unread notifications and pending/expired invitations. Signed out, visit `/accept-invitation/volunteerstart-invite-nonmember` or `/accept-invitation/volunteerstart-invite-expired`.
 
 ### ApplicationStart
@@ -50,7 +50,7 @@ Both tenants have `owner@example.com`, `admin@example.com`, `member1@example.com
 - Pending new-account/admin invitation: `/accept-invitation/applicationstart-invite-counselor`; existing-account invitation: `/accept-invitation/applicationstart-invite-nonmember`; expired: `/accept-invitation/applicationstart-invite-expired`.
 - Applicant status widget config points at the application; attendee layout includes forms to do, completed forms, progress, and a weekly calendar. Audience-specific headings/nav labels and footer configuration are populated.
 
-Sprint 4 review screens, applicant/attendee widgets, and the question builder remain dependent on their implementation tickets. Seeded statuses and layout configuration make those features testable as they land; a placeholder card does not indicate working review UI. File uploads use the configured `FileService`; missing storage produces a seed warning and unavailable headshots.
+Use **Settings → Forms** as an admin to review application responses. Sign in with an applicant or attendee account to see that member type's dashboard. File uploads use the configured `FileService`. Missing storage produces a seed warning and unavailable headshots.
 
 ## Reseeding and extending
 
@@ -61,6 +61,6 @@ Rerunning `pnpm run db:seed` retains account IDs/passwords and developer-created
 
 Use a fresh account and a new form/event when you want experiments to survive reseeding. A developer-created form using a reserved seed URL key causes a clear conflict rather than being overwritten.
 
-`developmentSeed.ts` defines the two tenants and VolunteerStart fixtures. ApplicationStart reuses the application workflow factory in `visionariesSeed.ts`, with independent form/component/submission/upload IDs. Add future Sprint 4 fixtures there through ordinary schema/config values; do not special-case these slugs in product code.
+`developmentSeed.ts` defines the two tenants and VolunteerStart fixtures. ApplicationStart reuses the application workflow factory in `visionariesSeed.ts`, with its own form, question, response, and upload IDs. Add fixtures there using the same tables and organization config as other tenants.
 
 Verify seed behavior with `pnpm exec vitest run tests/unit/scripts/seed.test.ts` against the configured test Postgres. It covers tenant login, workflow states, isolation, and repeatable resets alongside the existing tenants.

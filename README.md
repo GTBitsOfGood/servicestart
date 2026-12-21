@@ -1,8 +1,6 @@
 # ServiceStart
 
-**HEY! Are you the incoming Fall EM? If so, read [the architecture documentation](./docs/ARCHITECTURE.md) - Renato, Spring '26 EM**
-
-ServiceStart is a total rebuild of [Voluntrack](https://github.com/GTBitsOfGood/VolunTrack) - a volunteer and event management platform for nonprofits. See the [Notion](https://www.notion.so/gtbitsofgood/ServiceStart-2efbd5d1ba1580568e70f31b65a81f28).
+ServiceStart is a multi-tenant platform for nonprofits to manage members, volunteers, events, forms, and communications. Organizations share one codebase and infrastructure, with their own data, branding, and enabled features. ServiceStart is a rebuild of [Voluntrack](https://github.com/GTBitsOfGood/VolunTrack). See the [project Notion](https://www.notion.so/gtbitsofgood/ServiceStart-2efbd5d1ba1580568e70f31b65a81f28).
 
 [![Netlify Status](https://api.netlify.com/api/v1/badges/4c02de3a-8a0a-45e0-8282-349cc70f0705/deploy-status)](https://app.netlify.com/projects/servicestart/deploys)
 
@@ -16,7 +14,7 @@ ServiceStart is a total rebuild of [Voluntrack](https://github.com/GTBitsOfGood/
 - ESLint: Linting
 - Prettier: Code formatting
 - [Vitest](https://vitest.dev/): Testing
-- Unit tests: \_.test.ts files; E2E tests: \_.spec.ts files
+- Unit tests use `*.test.ts` and `*.test.tsx` files. E2E tests use `*.spec.ts` files.
 - [Playwright](https://playwright.dev/): E2E testing
 - [Drizzle ORM](https://orm.drizzle.team/): Database ORM
 - PostgreSQL: Database
@@ -27,7 +25,7 @@ ServiceStart is a total rebuild of [Voluntrack](https://github.com/GTBitsOfGood/
 
 ## Getting Started
 
-Use Node.js compatible with the installed Next.js version and pnpm 10.17.1 (`npm install -g pnpm@10.17.1`). Install Git, OpenSSL, and Docker Desktop with Docker Compose v2 supporting `watch` and optional `env_file` entries. Keep Docker running. Existing scripts require a POSIX shell; on Windows, use WSL2 with Docker Desktop integration.
+Use Node.js 22 (22.13 or later) and pnpm 10.17.1 (`npm install -g pnpm@10.17.1`). Install Git, OpenSSL, and Docker Desktop with Docker Compose v2 supporting `watch` and optional `env_file` entries. Keep Docker running. The scripts use a POSIX shell. On Windows, use WSL2 with Docker Desktop integration.
 
 1. Clone and install dependencies:
 
@@ -52,35 +50,25 @@ Use Node.js compatible with the installed Next.js version and pnpm 10.17.1 (`npm
 
    ```bash
    pnpm run db:create
-   docker exec servicestart-db pg_isready -U dev -d postgres
+   docker exec servicestart-db pg_isready -h 127.0.0.1 -U dev -d postgres
    ```
 
    Repeat the readiness check until it reports “accepting connections.” For an existing container, use `pnpm run db:start` instead of creating it again.
 
-4. Initialize and seed Juno:
+4. Initialize Juno and provision its local API key:
 
    ```bash
    git submodule update --init --recursive
-   RUN_MODE=reseed pnpm --dir juno start:dev:live-all
+   RUN_MODE=reseed pnpm run juno:setup
    ```
 
-   Keep this command running in its own terminal. It installs Juno dependencies, starts its services, resets Juno's
-   separate internal database, and creates the test superadmin and seed project used by `juno:setup`.
-
-   On Windows, run the equivalent commands in WSL2, or use PowerShell:
-
-   ```powershell
-   $env:RUN_MODE = "reseed"
-   pnpm.cmd --dir juno start:dev:live-all
-   ```
-
-   In a second terminal, provision the Juno API key:
+   The setup script installs Juno's dependencies, starts its services, and writes the generated API key to `.env`. Use `RUN_MODE=reseed` for first-time setup. It resets Juno's local database and creates the test superadmin and seed project.
 
    ```bash
-   pnpm run juno:setup
+   pnpm run juno:stop
    ```
 
-   This writes the generated API key to your local `.env`.
+   This stops the setup containers so `pnpm run dev` can start Juno in its usual mode.
 
 5. Apply the schema and create development data:
 
@@ -106,7 +94,7 @@ Use Node.js compatible with the installed Next.js version and pnpm 10.17.1 (`npm
    pnpm run email:setup
    ```
 
-   Open http://servicestart.lvh.me:3000, the seeded ServiceStart organization, and sign in (for example as `admin@example.com` with `password123`). Each organization has its own host, and `localhost:3000` belongs to none, so you can't sign in there. Invite a test address or send a member email to exercise the local flow. Default Juno uses `NODE_ENV=test`: it simulates domain registration and accepts emails without delivering them. Its DNS records are fake and must not be published. A successful request here does **not** prove inbox delivery.
+   Open <http://servicestart.lvh.me:3000> and sign in as `admin@example.com` with `password123`. Use the tenant hostname for sign-in. Invite a test address or send a member email to exercise the local flow. Default Juno uses `NODE_ENV=test` to simulate domain registration and sending, with test records that require no DNS changes.
 
 For the Visionaries tenant, see [Visionaries development setup](docs/VISIONARIES_DEVELOPMENT.md)
 for local URLs, branding defaults, and student/admin test accounts.
@@ -133,7 +121,7 @@ pnpm exec next dev
 
 Invite an address you control from the seeded organization and confirm receipt, sender address, and a working invitation link. Real mode sends real messages: use only intended recipients. To restore simulation, stop these processes, run `pnpm run juno:stop`, restore the template's simulated email values, start `pnpm run dev`, and rerun `pnpm run email:setup`.
 
-The preview workflow also needs `EMAIL_SENDER_DOMAIN` configured as a GitHub Preview environment variable before deploying these changes. SendGrid credentials remain secrets. `setupOrg` retains combined email and optional organization file-bucket provisioning for that workflow; local email uses `email:setup`.
+The preview workflow reads `EMAIL_SENDER_DOMAIN` from its GitHub Preview environment variables and `SENDGRID_KEY` from its secrets. It uses `setupOrg` for email and optional file-bucket provisioning. The workflow currently logs a warning if Juno rejects sender-domain registration. See [#342](https://github.com/GTBitsOfGood/servicestart/issues/342).
 
 ### Testing
 
@@ -143,22 +131,20 @@ Install PostgreSQL's `psql` client on your PATH. Unit tests use the checked-in `
 
 ```bash
 pnpm run db:test:create
-docker exec servicestart-test-db pg_isready -U test -d postgres
+docker exec servicestart-test-db pg_isready -h 127.0.0.1 -U test -d postgres
 pnpm test
 ```
 
-Wait for readiness before testing. On subsequent runs, the test command starts the existing container. For browser tests, apply the test database schema first:
+Wait for readiness before testing. On subsequent runs, `pnpm test` starts the existing container and stops it when the tests pass.
+
+For browser tests, stop the local app on port 3000 so Playwright can start its own server. Create the test database with `pnpm run db:test:create` if you skipped that step above. Start the container and wait for readiness before migrating:
 
 ```bash
+pnpm run db:test:start
+docker exec servicestart-test-db pg_isready -h 127.0.0.1 -U test -d postgres
 pnpm run db:test:migrate
 pnpm run test:e2e
 ```
-
-### Onboarding acceptance walkthrough
-
-Have a contributor unfamiliar with the project follow these instructions on a clean clone. Record their OS/tool versions, any obstacles, successful migration and seeding, login, and simulated email behavior. Separately complete the team-assisted real-inbox check above. Remove a required value (for example `EMAIL_SENDER_DOMAIN`) and confirm the setup/send operation reports the variable name and how to configure it. Restore the value afterward.
-
-Include a recording of the working setup and configuration error in the PR, excluding credentials and private inbox content. Automated checks do not replace this walkthrough.
 
 ## Other Tools
 
@@ -173,7 +159,9 @@ Include a recording of the working setup and configuration error in the PR, excl
 
 ## Docs & Writeups
 
-Various parts of ServiceStart's architecture and design decisions are documented in the `docs` folder. Check it out for details about our design decisions and infrastructure.
+- [Architecture](docs/ARCHITECTURE.md) covers multitenancy, feature boundaries, and how forms are stored.
+- [Database infrastructure](docs/DB_INFRA.md) covers migrations and preview databases.
+- [EM handoff](docs/EM_HANDOFF.md) is the starting point for the incoming engineering manager.
 
 ## Debugging
 

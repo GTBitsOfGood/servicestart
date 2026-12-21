@@ -50,8 +50,8 @@ known test passwords. Existing contributors can pull this change and rerun
 - Login: <http://visionariestothethrone.lvh.me:3000/login>
 - Existing application home: <http://visionariestothethrone.lvh.me:3000/>
 
-`lvh.me` resolves to loopback; no hosts-file entry is normally needed. Use the
-tenant hostname, not `localhost`, which selects the default ServiceStart tenant.
+`lvh.me` resolves to loopback and usually works without a hosts-file entry.
+Use the tenant hostname to select the organization for sign-in.
 
 All these development accounts use `password123`. Each student account is at
 a different stage of the camp process:
